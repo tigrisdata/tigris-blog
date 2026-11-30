@@ -1,0 +1,256 @@
+---
+slug: temp-creds
+title: "Temporary credentials travel with requests"
+description: |
+  Tigris temporary credentials are short-lived, bucket-scoped keys that carry their own sealed permissions, so they work in every region the moment you mint them.
+keywords:
+  - temporary credentials
+  - STS
+  - GetFederationToken
+  - session token
+  - short-lived access keys
+  - IAM
+  - bucket forks
+  - AI agent credentials
+  - credential rotation
+  - S3-compatible object storage
+authors:
+  - xe
+  - himank
+  - mantas
+tags:
+  - Engineering
+  - Security
+  - Authentication
+---
+
+import InlineCta from "@site/src/components/InlineCta";
+import {
+  ForkRun,
+  KeyLookup,
+  HumanSpeed,
+  MachineSpeed,
+  ByValue,
+  RollingCreds,
+} from "./diagrams";
+
+Securing your API keys is an annoying affair. We're all guilty of making one big
+credential and then reusing it across different agents and services because it's
+just _convenient_. Hell, I'm guilty of this even though I have enough SRE
+experience to know that doing so is a bad idea. What if it was easy to just make
+temporary credentials that you can use from anywhere and rest easy knowing that
+they will expire at some point?
+
+This is why we've developed
+[Temporary Credentials](https://www.tigrisdata.com/docs/iam/temporary-credentials/).
+They're like the wristband at a music festival. The IAM server checks your
+admission ticket once at the door, gives your agent the wristband, and then it's
+off to do whatever it wants and can get back into its bucket easily with just
+the wristband.
+
+{/* truncate */}
+
+## Why temporary credentials?
+
+If it's not easy to do things the "right way", people won't do it. They just
+won't. You can do all the user education you want, but if the UX sucks nobody
+will take the time to implement it.
+
+Tigris temporary credentials let you just get an access key with a single API
+call:
+
+{/* TODO: tabbed examples for t3 cli, nodejs, python, and Go */}
+
+This means that your agent can operate on a bucket fork and then you can be sure
+that agent never gets access to anything but that fork:
+
+<ForkRun />
+
+We think that this will let you have better granular workload identity and
+reduce the splash damage from credential reuse.
+
+## Pass-by-value credentials
+
+In programming we have two paradigms for how data propagates through the system:
+pass by reference and pass by value. Traditionally this means the difference
+between getting a pointer to a value in memory as a function argument and
+copying all of the data as a function argument.
+
+This is similar to what you do with an API key lookup in the database. You check
+if the API key is valid and what user it references:
+
+<KeyLookup />
+
+Most of the time this works well enough. I'd be willing to bet that a lot of you
+have implemented things like this already. The problem comes in when you have a
+global active-active setup like Tigris does where any region is potentially
+authoritative for any API keypair, user, bucket, object, or other primitive.
+Replication between our regions is fast, but not _instant_.
+
+At human speed it takes time to mint an access key, program it into the
+requisite service, push out the configuration change, and then get your life's
+dream of a business to business software as a service application working with
+it. This amount of time is often enough for replication to work itself out.
+
+<HumanSpeed />
+
+This is not the case at machine speed with bucket forks and per-agent
+buckets/credentials. If you're lucky and the agent is in the same region as your
+credential minting service, everything is fine. If not, things get fun fast.
+
+<MachineSpeed />
+
+With Temporary Credentials, Tigris does the pass by value approach. Making
+requests to Tigris with a temporary credential makes you include what would be
+the database record with that request.
+
+<ByValue />
+
+## The meaty innards of a temporary credential
+
+At first glance, what I just said probably sounds a bit insane to you. "What,
+you just include the database record with the request? How in the seven hells is
+that secure at all?? Isn't this just a gentrified JWT?" Yeah, it's similar to a
+JWT, but it's fundamentally misuse resistant in ways that
+[JWTs simply are not](https://paragonie.com/blog/2017/03/jwt-json-web-tokens-is-bad-standard-that-everyone-should-avoid).
+
+The trick is that the database record is encrypted by Tigris when you create it,
+returned as a session token, and then that session token is validated against
+your temporary credentials before any API calls can happen.
+
+Here's what an example temporary credential keypair looks like:
+
+```text
+$ t3 credentials temporary xe-models --name ci-upload --access readwrite --duration 1h --export --for aws
+export AWS_ACCESS_KEY_ID='tsid_6CMEQFDZMBCQQUNKGU5U5MBT'
+export AWS_SECRET_ACCESS_KEY='tssec_IKxtSIO_8TZMKzefK2HLadPIvtVOuX4BqL0S4CtdTwU'
+export AWS_SESSION_TOKEN='tsts1.379f5653cdd402db.b_VN6nvr7QVDBvY5szhMfBQvBq-gsDrAeRxwPb03LCDKMn5CVYE2GgtX0eosBXLd0mzsO_3tchF9S-XRQi5e7tVxbKoq2CYePCQwxv81-phSAz3gAQN4_bP__38gdZ4KDQrnKdDt1yXdOuchvTsgc61ZQVhroMPKREPUsPixgxfFTTq9gx4OcPy2UsmY0GYrwLdp_fCibUDF-9YkmSnQZY_sRXUwcFpfGVhcyfalpTEIm9MtI0hj9Er8vS-uekq22L0zfLXl-N0Bv6yCdIBt5Y0NtwTgCqmD8DYbXX9530PHNExJbLFUlgTlWmEBLUsQVLi78a6x_5t0Umpi9755V2A5ASfnSLxeegygqV5CxxwLNELGwVSvEBxrcFflodOA2FozTzuzLBV95PhnHywXVb-EfhqfttNLatI_tUoxB-o0U8vBl9hTNSsGjqiv4vadZqclC3vMMjWxAD_4MfjeroPtvouXQRDUgv_o2KHIacUL5SGiLGLfZFnb3kN85CDgOh5b6wqHRa9xrL9ZGtBFQtbi6sKcWiuU087X89IY1woya9RIGrM-l7Zw4bpIe8lFxinB4ci-k4iRijvyVasB500O5e6nMhx2HiYlAAJH82zjH6tPhtoycEvAtdRuBVRXa3bByD2I84hf25MEQNnafOHJtPuSuvK-v8vRIhKOXG3kuQs6S-hHgbIEjSczEGbtNBktH-fRzHhCIYzzMP3kQZ5QrPqd1oZtm1eCvrT28GxxmG9aT5AZaX9VoHHBWbi-JW9i_5lRTBDxEVPyB-9AsNbih6nZpjm_b6M2SoqbZNpqartKvG00LL3XJzlMA6pxzRU7j-DhdrvmhjCKspAzq0mbUpxFnQHfM06fElQGRkhrvbzr6N4lsQTJXSQSxlV6MKoIBv-459USHDmORvRxYJNJpNz46hpG-CfDBcMO'
+export AWS_ENDPOINT_URL_S3='https://t3.storage.dev'
+export AWS_ENDPOINT_URL_IAM='https://iam.storageapi.dev'
+export AWS_REGION='auto'
+```
+
+The access key ID and secret access key are used
+[mostly the same way they are in SigV4 auth normally](https://www.tigrisdata.com/blog/sigv4/),
+so we'll just skip over that. The secret access key is derived from the session
+token, but that's about it.
+
+The real interesting part is the session token. As you can see, it's a very high
+entropy string that you are undoubtedly putting through a base64 decoder and
+`xxd` only to get random data back. That's because the session token is actually
+a sealed record, or an encrypted value that gets decrypted by the platform as
+part of the process of using it. If the decryption fails, the request fails, and
+forging access to things you shouldn't have access to is impossible unless all
+of cryptography is broken (in which case we hope Tigris is not high on the list
+of targets).
+
+## The data in the session token
+
+Under the covers, the session token holds the data that would normally go in a
+FoundationDB record, including but not limited to:
+
+- The access key ID that minted the credential and what kind of access key it
+  was. This is mostly used so that if you revoke that key, every temporary
+  credential it minted is also revoked.
+- The bucket name and ACL rules that were passed to the STS `GetFederationToken`
+  call. This is used so the platform can finely limit access to just the actions
+  you want the temporary credential to take at mint time.
+- The name, issue, and expiry time of the credential. The first two are used for
+  audit logging, and the expiration time is used to make sure that every
+  temporary credential is self-deleting.
+
+Then you submit the session token with your S3 requests and if all goes well
+your credential works! If not then your data is secure, even from yourself!
+
+## Creating temporary credentials
+
+In order to create one, you poke our new STS endpoint and issue a
+[`GetFederationToken`](https://docs.aws.amazon.com/STS/latest/APIReference/API_GetFederationToken.html)
+call:
+
+{/* TODO: envvar to set the STS endpoint and tab bar for examples with AWS SDKs in js, python, Go, and the AWS CLI */}
+
+Here's a couple infrastructure prompt ideas on how you can use this:
+
+- Mint a new credential on a bucket fork per agent call, then delete the bucket
+  fork at the end of the run and the credentials are useless.
+- Make your internal secret management service mint access keys for your
+  services on demand and rotate them out as they expire.
+- Run your agents with their route to Tigris detoured through a service that
+  handles the dynamic key rotation parts for you.
+
+Personally I think the coolest application for this is having credentials
+constantly rolling so that your services never have persistent Tigris
+credentials, but they have to constantly request new ones. It's a lot like SSH
+certificates if you've ever dealt with those.
+
+<RollingCreds />
+
+## The price of stateless
+
+In my experience, this works pretty great. Your credentials automatically
+self-terminate, and you can be fairly sure that they can leak all you want
+without too much fear that anything bad will happen as a result.
+
+The main tradeoff you make here is that temporary credentials can't be
+arbitrarily revoked, like with
+[presigned URLs](https://www.tigrisdata.com/blog/presigned-urls-security-vuln/).
+Once you mint them, they are valid until they expire or the access key that
+minted them is deleted. In the worst possible scenario, deleting the access key
+that created all your credentials will mitigate leaked credentials and prevent
+them from being usable; at the cost of all of your temporary credentials being
+instantly rotated out and made unusable.
+
+We think about this as an explicit tradeoff between latency, simplicity, and
+security. If you want to use this in your stack, please ask a security expert
+(or your AI agent with a skill that acts like one) to talk you through the
+advantages and disadvantages of this for your usecase.
+
+In practice credentials being locked down to a single bucket for a set expiry
+time isn't that bad of an issue, but again this depends on the paranoia level of
+your usecase.
+
+Temporary credentials are also limited to the following S3 operations:
+
+- `GetObject`
+- `GetObjectVersion`
+- `GetObjectTagging`
+- `GetObjectVersionTagging`
+- `GetObjectAttributes`
+- `ListBucket`
+- `ListBucketVersions`
+- `GetBucketLocation`
+- `GetBucketVersioning`
+- `ListBucketMultipartUploads`
+- `PutObject`
+- `DeleteObject`
+- `DeleteObjectVersion`
+- `PutObjectTagging`
+- `DeleteObjectTagging`
+- `PutObjectVersionTagging`
+- `DeleteObjectVersionTagging`
+- `AbortMultipartUpload`
+- `ListMultipartUploadParts`
+
+In practice, this matches about 99% of the most common API calls. If you need to
+do something outside this list, please reach out to us so we can learn more
+about your usecase!
+
+## Let us know how it works for you!
+
+Temporary credentials are our first step towards making Tigris authentication
+work for you instead of having to work around it for your needs. We really hope
+that you enjoy them and would love to hear what you build!
+
+We're going to continue working on making Tigris better for everyone. Check out
+[our Discord community](https://community.tigrisdata.com/) to talk with other
+users and share in your victories. We'll cheer along with you!
+
+Stay safe all! Happy holidays and happy new year!
+
+<InlineCta
+  title="Hand your agents a wristband, not the main keypair"
+  subtitle="Mint short-lived, bucket-scoped credentials with one API call. They work in every region the moment you make them and expire on their own."
+  button="Read the temporary credentials docs"
+  link="https://www.tigrisdata.com/docs/iam/temporary-credentials/"
+/>
