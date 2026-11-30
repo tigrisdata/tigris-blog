@@ -33,8 +33,8 @@ const LINES = [
   ["┌──────────────────────────────────────────────────────┐"],
   [
     "│ ",
-    ["gray", "app_init: 5 resources in parallel, 10.8 s median"],
-    "     │",
+    ["gray", "app_init: 5 resources in parallel"],
+    "                    │",
   ],
   [
     "│ ",
