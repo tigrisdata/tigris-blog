@@ -1,4 +1,4 @@
-// FIG 06 — credentials that roll over before they run out
+// FIG 04 — credentials that roll over before they run out
 //
 // Hand-written animated figure. var/temp-creds-diagrams.mjs does NOT generate
 // this file; it only re-exports it from index.js and checks every frame of it.
@@ -74,7 +74,7 @@ const STEPS = [
   },
 ];
 
-const LABEL = "FIG 06";
+const LABEL = "FIG 04";
 const TITLE = "credentials that roll over before they run out";
 
 // 42rem is Tailwind's max-w-2xl; the site does not ship Tailwind, so the
