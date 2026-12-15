@@ -1,0 +1,297 @@
+---
+slug: what-availability-sounds-like
+title: "This is what 99.99% sounds like"
+description: >
+  Tigris Hum plays our public availability metrics as ambient music. Here's how
+  I built it with granular synthesis, the Web Audio API, and a Gleam server.
+image: ./hero-image.webp
+keywords:
+  - availability metrics
+  - sonification
+  - granular synthesis
+  - web audio api
+  - gleam
+  - grafana
+  - object storage
+  - Tigris
+authors:
+  - garren
+tags:
+  - Engineering
+  - observability
+  - web audio
+  - gleam
+---
+
+import InlineCta from "@site/src/components/InlineCta";
+import heroImage from "./hero-image.webp";
+
+<img
+  src={heroImage}
+  className="hero-image"
+  alt="The Tigris Hum page: the headline This is what 99.99% sounds like above six region lanes, each showing its note and live availability."
+/>
+
+Most of us look at our metrics. We keep a Grafana tab open and trust that a red
+line will catch our eye. A few weeks ago I started thinking, is there a way to
+listen to our metrics? Could we make them sound like something you could sleep
+to or use as focus music? How would this work and how would it actually sound?
+
+After a lot of back and forth, tweaking, shouting at Claude, and some tinnitus
+after some bad sound choices, I present to you:
+
+[Tigris Hum](https://hum.tigrisdata.com/), a page that plays our
+[public availability metrics](https://public-metrics.storage.tigris.dev/pgrafana/d/bdy2ujij13fuod/availability?orgId=1)
+as ambient music. Open it, press play, and leave it running while you read the
+rest of this. Sleep mode is powerful, so if you're reading this late at night
+and nod off, you're welcome. I just hope you haven't got an imprint of the
+keyboard on your forehead.
+
+Now that you're feeling very zen listening to the sounds of Tigris, let's dig in
+and see how it works.
+
+{/* truncate */}
+
+## Six regions, six squiggly lines
+
+Tigris is globally distributed object storage, and we publish the availability
+of each region on a public dashboard. There are six regions on it: San Jose,
+Chicago, Ashburn, London, Frankfurt and Singapore. Each one gets its own chart.
+
+![The Tigris public availability dashboard in Grafana: two global availability charts above one chart for each of the six regions.](./grafana-dashboard.webp)
+
+The lines look busy until you read the axes. Grafana zooms each chart to fit its
+data, and the dips you can see are a few thousandths of a percent. On the one
+chart that starts its axis at zero, the line is flat at 100.
+
+The trouble with a dashboard is that somebody has to be looking at it, and I am
+very good at not looking at dashboards. My ears are on duty whether I like it or
+not, as anyone who has sat next to a mechanical keyboard knows. So if a region
+starts dropping requests, I'd like the room to go a bit sour before I think to
+check a tab.
+
+That left me with six numbers, each a hair under 100%, and no idea yet what they
+should sound like.
+
+## Turning metrics into sound
+
+We have six regions. Give each one a note and together they play a chord. The US
+regions take the low notes and the EU and Asian ones take the high notes, so the
+chord climbs as you travel east. I also pan each region by its longitude, which
+puts San Jose in your left ear and Singapore in your right.
+
+```js
+const REGIONS = [
+  { id: "sjc", city: "San Jose", lon: -122, root: 0 },
+  { id: "ord", city: "Chicago", lon: -88, root: 7 },
+  { id: "iad", city: "Ashburn", lon: -77, root: 12 },
+  { id: "lhr", city: "London", lon: 0, root: 16 },
+  { id: "fra", city: "Frankfurt", lon: 8, root: 21 },
+  { id: "sin", city: "Singapore", lon: 104, root: 26 },
+];
+```
+
+`root` is how far each region's note sits above San Jose's. Played together, the
+six notes are D, A, D, F♯, B and E, which is a D major chord with a sixth and a
+ninth added. That chord doesn't lead or pull toward another one. It feels stable
+and restful and easy to listen to over a long period of time.
+
+Then I needed something to play those notes and change based on the metrics. I
+like granular synthesis, and I wanted the wide, soft pad sound that it's good
+at. A granular synth takes one recording and plays hundreds of tiny overlapping
+slices of it, called grains. Each grain fades in and out, so you never hear
+where one starts. Change how many grains are playing and how long each one
+lasts, and the same recording goes from a thin shimmer to a thick wash.
+
+Grains also suit this data. A region's health becomes how many grains it gets,
+and I can change that number without the sound clicking or jumping.
+
+```text
+            one six-second pad tone on D3
+                          │
+      ┌───────┬───────┬───┴───┬───────┬───────┐
+     sjc     ord     iad     lhr     fra     sin
+      D3      A3      D4     F♯4      B4      E5
+      │       │       │       │       │       │
+      └───────┴───────┴───┬───┴───────┴───────┘
+           shared reverb and master filter
+                          │
+                      speakers
+```
+
+## It started with a simple prototype
+
+The idea started with a simple prototype in Claude. I didn't expect it to go
+further than that. The prototype was one HTML file. It made up its own metrics
+for six placeholder regions and played them through the granular engine, with a
+button to fake an incident.
+
+I shared it with the team to show them the idea. People pressed play and to my
+surprise actually liked it. A few told me they'd never thought of our metrics as
+something you could hear.
+
+That's when I took on the challenge of building it for real.
+
+## Making it hum
+
+All the sound is generated in the browser with the Web Audio API, which is a
+very mature audio engine.
+
+The source recording is a six-second stereo tone on D3 that the page synthesises
+when you press play. It stacks nine harmonics, plays each one twice a few cents
+apart so the pair beats against itself, and mixes in a little filtered noise.
+
+Every region plays grains cut from that one buffer. To get its note, a region
+plays the buffer faster. Twelve semitones up is double speed, so Ashburn's D4 is
+the same tone as San Jose's D3 at twice the rate.
+
+Each grain starts at a random point in the buffer and lasts between 0.3 and 0.8
+seconds in Sleep mode. About one grain in five jumps an octave or a fifth, which
+keeps a single held note from sounding like a hearing test.
+
+A scheduler wakes every 40 milliseconds and queues the grains for the next
+quarter second. It picks a random gap between grains, because grains at a fixed
+spacing would buzz at that rate.
+
+### Letting the data play
+
+A region's availability sets its density. A healthy region gets more grains, so
+it sounds full.
+
+The rest follows the error rate, which is 1 minus availability. Each region has
+its own low-pass filter, and errors close it. Errors also widen how far each
+grain may drift from its note. At 99.99% a grain lands within about 3.5 cents of
+pitch, which you can't hear. At 99.9% that grows to 8 cents and the filter drops
+by roughly an octave and a half. At 99% it reaches 48 cents, close to a quarter
+tone, and the region sounds like the one person in the choir who is confident
+and wrong. The other five carry on around it.
+
+### Bells
+
+Gradual changes are easy to miss, especially if Sleep mode has done its job, so
+a real dip also rings a bell.
+
+```js
+if (!s.degraded && s.avail < 0.999) {
+  s.degraded = true;
+  bell(d.id, "down");
+} else if (s.degraded && s.avail > 0.9998) {
+  s.degraded = false;
+  bell(d.id, "up");
+}
+```
+
+A region that falls below 99.9% rings once, an octave above its own note, with a
+seven-second tail. When it climbs back above 99.98% it rings a softer bell a
+fifth higher. I set the two thresholds apart because with a single one, a region
+hovering at 99.9% would ring every time it crossed the line.
+
+## Being a polite guest on Grafana
+
+One constraint when building this was "let's avoid DDoSing our Grafana because
+Tigris Hum is now #1 in the Top 40 Charts on Spotify". More seriously, we don't
+want this page to put load on our Grafana. If each listener's browser queried
+the dashboard itself, one widely shared link would become a problem for the
+people who run our metrics.
+
+So a listener never causes a request to Grafana. One process fetches the metrics
+once a minute and keeps the result in memory, and every browser reads that copy.
+Ten listeners and ten thousand cost Grafana the same.
+
+That is where Gleam comes in. [Gleam](https://gleam.run/) is a typed language
+that runs on the Erlang VM. I've spent a lot of years with Erlang and OTP, and
+this is the kind of problem they are good at, so it was the excuse I'd been
+waiting for to try Gleam. The whole server is three small processes: a cache, a
+poller, and a web server.
+
+The cache is an actor that holds one string and does no I/O, so a read never
+waits on anything. The poller is the only process that talks to Grafana. It
+schedules its own next fetch only after the current one finishes, so two fetches
+can never overlap.
+
+When a fetch fails, the poller republishes the last good reading marked as
+stale, and the page shows a note saying how old the numbers are. Then it backs
+off. Consecutive failures wait 1, 2, 4 and 8 minutes, then 15 minutes from there
+on, so a struggling Grafana gets fewer requests from this page.
+
+Two smaller details came out of the same concern. The poller sends
+`User-Agent: tigris-hum/1.0` so its traffic is easy to find in the logs. And the
+app runs on exactly one machine, because each machine would run its own poller
+and double the load.
+
+## What was harder than it looked
+
+**Balance over a long listen.** A mix that sounds lovely for a minute or two can
+wear on you after an hour. Under the six regions there is a drone: two low sine
+tones that swell on slow cycles of 23 and 37 seconds, plus some long, low
+grains. It gives the chord a floor. Over a long session it also kept taking
+over, like a fridge you can't stop hearing once you've noticed it.
+
+Part of the fix is in the code. The drone's level follows how full the regions
+are, and each grain gets quieter as its region gets denser, so a busy region
+doesn't also become a loud one. The rest of the fix is admitting that I can't
+tune this for every pair of speakers. The Mixer button opens a fader for each
+region and one for the drone, so you can pull it down yourself.
+
+**A healthy system is quiet.** Tigris availability sits at or near 100% almost
+all the time (#Humblebrag). That's what you want from object storage, and it
+makes for an instrument that rarely does anything dramatic. You could listen for
+a week and never hear a bell.
+
+Nobody wants to wait for an outage to hear the good part, so the page has a demo
+mode. Add [`?demo`](https://hum.tigrisdata.com/?demo) to the URL and each region
+gets a "Simulate a dip" button. It overrides that region's reading in your
+browser for about 40 seconds, down to somewhere between 98.8% and 99.6% and
+back. You hear the bell, the region going dull and out of tune, and then the
+recovery. The browser sends nothing to the server, and the page labels the row
+as simulated while the dip runs.
+
+**The freshest number fibs.** The latest one-minute sample on the dashboard can
+read far too low until it settles, which to this page looks like an outage.
+Every query now ends two minutes before the present, so the music runs two
+minutes behind the truth.
+
+## Listening to the real thing
+
+{/* TODO: short audio or video clip of a simulated dip */}
+
+The version that's live today plays real numbers. Most of the time that means
+six steady notes, a slow drone and a field of dots drifting across the screen,
+one for every grain you hear. Sleep mode drops everything an octave and adds
+reverb. Focus mode is brighter, with shorter grains.
+
+I like that the calm comes from the data. When the chord sounds settled, six
+regions are answering their requests.
+
+## What would more metrics sound like?
+
+Right now one number per region does all the work, because availability is the
+only thing on the public dashboard. The prototype was greedier. It made up
+traffic and latency for each region too, and gave each one a job: traffic set
+how many grains a region played, latency opened and closed its filter, and
+errors pushed it out of tune.
+
+With real numbers behind those, you'd hear more than whether a region is
+healthy. A region would fill out as its morning traffic arrived and thin again
+overnight, so the chord would follow the sun around the planet. A slow region
+would go muffled before it dropped a single request. The wiring for both is
+still in the page, waiting for something to plug into it.
+
+## Look at it differently
+
+Sound and music are powerful tools. We use them to relax, or to listen for
+danger (ever been charged by a trumpeting elephant? It's go time). But they also
+let us look at something we're used to and take for granted in a different way.
+
+The chart is still where we go when something breaks, and please don't replace
+your alerting with a chord. Tigris Hum did change how we think about those
+numbers.
+
+I hope you will give [Tigris Hum](https://hum.tigrisdata.com/) a listen and see
+what you notice.
+
+<InlineCta
+  title="Want storage that sounds this calm?"
+  subtitle="Tigris is globally distributed, S3-compatible object storage. The availability you just listened to is public, region by region."
+  button="Get started"
+/>
