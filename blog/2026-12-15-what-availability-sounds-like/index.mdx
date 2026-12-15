@@ -40,7 +40,7 @@ to or use as focus music? How would this work and how would it actually sound?
 After a lot of back and forth, tweaking, shouting at Claude, and some tinnitus
 after some bad sound choices, I present to you:
 
-[Tigris Hum](https://tigris-signal.fly.dev/), a page that plays our
+[Tigris Hum](https://hum.tigrisdata.com/), a page that plays our
 [public availability metrics](https://public-metrics.storage.tigris.dev/pgrafana/d/bdy2ujij13fuod/availability?orgId=1)
 as ambient music. Open it, press play, and leave it running while you read the
 rest of this. Sleep mode is powerful, so if you're reading this late at night
@@ -51,8 +51,6 @@ Now that you're feeling very zen listening to the sounds of Tigris, let's dig in
 and see how it works.
 
 {/* truncate */}
-
-{/* TODO: swap tigris-signal.fly.dev for hum.tigrisdata.com once it is live */}
 
 ## Six regions, six squiggly lines
 
@@ -241,9 +239,9 @@ makes for an instrument that rarely does anything dramatic. You could listen for
 a week and never hear a bell.
 
 Nobody wants to wait for an outage to hear the good part, so the page has a demo
-mode. Add [`?demo`](https://tigris-signal.fly.dev/?demo) to the URL and each
-region gets a "Simulate a dip" button. It overrides that region's reading in
-your browser for about 40 seconds, down to somewhere between 98.8% and 99.6% and
+mode. Add [`?demo`](https://hum.tigrisdata.com/?demo) to the URL and each region
+gets a "Simulate a dip" button. It overrides that region's reading in your
+browser for about 40 seconds, down to somewhere between 98.8% and 99.6% and
 back. You hear the bell, the region going dull and out of tune, and then the
 recovery. The browser sends nothing to the server, and the page labels the row
 as simulated while the dip runs.
@@ -289,8 +287,8 @@ The chart is still where we go when something breaks, and please don't replace
 your alerting with a chord. Tigris Hum did change how we think about those
 numbers.
 
-I hope you will give [Tigris Hum](https://tigris-signal.fly.dev/) a listen and
-see what you notice.
+I hope you will give [Tigris Hum](https://hum.tigrisdata.com/) a listen and see
+what you notice.
 
 <InlineCta
   title="Want storage that sounds this calm?"
