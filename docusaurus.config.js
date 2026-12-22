@@ -11,7 +11,6 @@ const tigrisConfig = require("./tigris.config");
 
 const lightCodeTheme = require("prism-react-renderer").themes.github;
 const darkCodeTheme = require("prism-react-renderer").themes.dracula;
-const simplePlantUML = require("@akebifiky/remark-simple-plantuml");
 
 const rb2bHeadTag =
   process.env.VERCEL_ENV === "production"
@@ -94,7 +93,6 @@ const config = {
             type: "all",
             copyright: `Copyright © ${new Date().getFullYear()} Tigris Data, LLC`,
           },
-          remarkPlugins: [simplePlantUML],
         },
         theme: {
           customCss: require.resolve("./src/css/custom.css"),
