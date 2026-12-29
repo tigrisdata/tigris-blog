@@ -7,6 +7,7 @@
     "dev": "docusaurus start --host 0.0.0.0",
     "start": "docusaurus start",
     "build": "docusaurus build",
+    "prevercel-build": "node scripts/fetch-git-history.js",
     "vercel-build": "[ \"$VERCEL\" = 1 ] && docusaurus build --out-dir build/blog && npm run vercel-copy-404",
     "vercel-copy-404": "[ \"$VERCEL\" = 1 ] && echo \"copying 404\" && cp build/blog/404.html build/",
     "swizzle": "docusaurus swizzle",
