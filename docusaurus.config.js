@@ -123,8 +123,9 @@ const config = {
           lastmod: hasFullGitHistory() ? "date" : null,
           changefreq: null,
           priority: null,
-          // Tag pages only list posts that are already in the sitemap.
-          ignorePatterns: ["/blog/tags/**"],
+          // Tag pages only list posts that are already in the sitemap. The
+          // search page has a noindex tag.
+          ignorePatterns: ["/blog/tags/**", "/blog/search/"],
         },
       }),
     ],
