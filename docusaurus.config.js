@@ -7,7 +7,23 @@
 // On Vercel the environment variables are automatically injected
 require("dotenv").config({ path: ".env.local" });
 
+const { execFileSync } = require("node:child_process");
+
 const tigrisConfig = require("./tigris.config");
+
+// In a shallow clone, git gives the wrong last change date for most posts.
+// See scripts/fetch-git-history.js.
+function hasFullGitHistory() {
+  try {
+    return (
+      execFileSync("git", ["rev-parse", "--is-shallow-repository"], {
+        encoding: "utf8",
+      }).trim() === "false"
+    );
+  } catch {
+    return false;
+  }
+}
 
 const lightCodeTheme = require("prism-react-renderer").themes.github;
 const darkCodeTheme = require("prism-react-renderer").themes.dracula;
@@ -100,6 +116,16 @@ const config = {
         gtag: {
           trackingID: "G-GW2DNH9EW4",
           anonymizeIP: true,
+        },
+        sitemap: {
+          // Google uses <lastmod> to schedule crawls, but only if the dates
+          // are correct. It ignores <changefreq> and <priority>.
+          lastmod: hasFullGitHistory() ? "date" : null,
+          changefreq: null,
+          priority: null,
+          // Tag pages only list posts that are already in the sitemap. The
+          // search page has a noindex tag.
+          ignorePatterns: ["/blog/tags/**", "/blog/search/"],
         },
       }),
     ],
