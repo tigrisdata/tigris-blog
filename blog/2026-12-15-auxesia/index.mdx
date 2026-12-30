@@ -1,0 +1,118 @@
+---
+slug: auxesia
+title: "Auxesia serves the Markdown I already wrote"
+description:
+  "Auxesia turns a folder of Markdown into a searchable documentation site.
+  Browsers get HTML, agents get the original files, and both read from the same
+  source."
+image: ./hero-image.webp
+keywords:
+  [Auxesia, Markdown documentation server, llms.txt, MCP search, agent skills]
+authors: [xe]
+tags: [Engineering, Documentation, Markdown, AI]
+---
+
+import InlineCta from "@site/src/components/InlineCta";
+import heroImage from "./hero-image.webp";
+import Representations from "./Representations";
+
+<img
+  src={heroImage}
+  className="hero-image"
+  alt="The Auxesia logo, a blue glass geodesic dome on a patch of grass."
+/>
+
+Hi, it's Xe again! One of the stranger things about writing documentation in
+Markdown is watching a scraper download the HTML version and try to turn it back
+into Markdown. I have the file you want. I wrote it. Would you like a copy?
+
+That question got me working on
+[Auxesia](https://github.com/tigrisdata/auxesia), a documentation server you
+point at a folder of Markdown files. Open a page in a browser and you get a
+website. Ask for Markdown at the same URL and you get the file, right down to
+the frontmatter. I don't expect this one to escape containment quite like objgit
+did, but I've been wrong before.
+
+<!-- truncate -->
+
+## How many places do I have to edit to rename a page?
+
+Between [my blog](https://xeiaso.net/blog/) and the docs I work on at Tigris,
+I've developed some pretty specific opinions about what should happen when I
+give a page a better title. I want to edit the title in the frontmatter and go
+have lunch. If I also have to remember where I put the list of pages for agents,
+I can tell you exactly which list is going to have the old title in it.
+
+Auxesia builds that list for me. The title and description I put on a page go
+into the site's [llms.txt](https://llmstxt.org/), a Markdown guide an agent can
+use to decide what to fetch next. For an agent that already has a link, there's
+an even shorter route to the docs. Here's how to see it with Auxesia's own
+getting-started guide. From a checkout of the repo, run:
+
+```sh
+cargo run -- ./docs --dev
+```
+
+Open `http://127.0.0.1:8080/getting-started.md` in your browser. Then, in
+another terminal, ask for the same page again:
+
+```sh
+curl -H 'Accept: text/markdown' http://127.0.0.1:8080/getting-started.md
+```
+
+<Representations />
+
+Look at the first line curl prints. Those three dashes are the start of the
+frontmatter in `docs/getting-started.md`. There's no HTML-to-Markdown converter
+involved. The client tells the server which representation it can use, and the
+server sends it. I get to give the human a sidebar and spare the agent the
+bandwidth and the trouble of figuring out where the sidebar ends.
+[Markdown content negotiation](https://acceptmarkdown.com/)
+
+## Make the scraper's hundredth visit boring
+
+I've been on the other end of a swarm of scrapers with a server that could
+barely keep up. What bothers me about serving a page that way is doing work on
+demand when I already know the answer. If a hundred clients ask for the same
+guide, how many times should I have to render it? Once sounds good to me.
+
+Think of Auxesia as a static site generator that compiles the site into RAM. At
+startup it reads the docs, renders the HTML, and builds a Tantivy search index.
+Once it has a snapshot, serving the page body amounts to copying bytes from
+memory to the outgoing socket. Getting those bytes requires zero disk reads and
+zero Git object lookups. On an HTTPS deployment I'd expect encrypting the
+response to cost more than fetching the prepared bytes.
+
+Keeping edits visible does have a cost. A page request checks the source tree
+for changes before it picks a snapshot. If I just saved a file, Auxesia can read
+it during that check. If I broke the frontmatter, the previous good snapshot
+keeps serving, search index and all. I like that trade for a docs folder small
+enough to keep in RAM.
+[Auxesia's operations reference](https://github.com/tigrisdata/auxesia/blob/main/docs/reference/operations.md)
+
+## Give the agent the search box too
+
+Sometimes the agent has a question and no idea which page to ask for. Connect an
+MCP client to `/mcp` and it can call `search_docs` with a phrase, pick a result
+by its excerpt, and pass the URL to `read_doc`. That startup index earns its
+keep here. I can add a guide and have it turn up in search without provisioning
+another service.
+
+Skills live alongside the docs. Put the instructions in `skills/<name>/SKILL.md`
+and keep the supporting files beside them. A connected agent can list the skills
+and read the one it needs. When I add another skill, somebody who's already
+connected to the site can find it through the same tools. That's most of what I
+mean by “agent-native.” The rest is how I got away with writing a documentation
+server on work time.
+
+If you have a folder of Markdown you've been meaning to turn into a docs site,
+try pointing Auxesia at it. The test I care about comes on the _second_ edit.
+Change a title, reload the page, then look for the new title in `/llms.txt`.
+That's the lunch break I wanted back.
+
+<InlineCta
+  title="Try Auxesia with your docs"
+  subtitle="Run the example site from the checkout, then point the server at your own Markdown folder."
+  button="Get Auxesia on GitHub"
+  link="https://github.com/tigrisdata/auxesia"
+/>
